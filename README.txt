@@ -69,8 +69,8 @@ OTHER THINGS TO KNOW
     Everywhere else the built-in notes are used instead.
   - Fonts load from Google Fonts when online. Offline, the phone's own fonts are
     used and everything else is unchanged.
-  - To update the app later, replace the files and change CACHE="opening-trainer-v2"
-    in sw.js to a new name (for example v3) so phones fetch the new version.
+  - To update the app later, replace the files and change CACHE="opening-trainer-v3"
+    in sw.js to a new name (for example v4) so phones fetch the new version.
     People's saved progress is kept when you update.
 
 WANT A REAL APP-STORE APP?

@@ -1,5 +1,5 @@
 /* Opening Trainer service worker: caches the app so it works offline. */
-var CACHE="opening-trainer-v2";
+var CACHE="opening-trainer-v3";
 var FILES=["./","index.html","manifest.webmanifest","icons/icon-192.png","icons/icon-512.png","icons/maskable-512.png","icons/apple-touch-icon.png"];
 self.addEventListener("install",function(e){
   e.waitUntil(caches.open(CACHE).then(function(c){return c.addAll(FILES)}).then(function(){return self.skipWaiting()}));

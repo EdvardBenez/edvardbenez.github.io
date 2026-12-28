@@ -262,6 +262,15 @@ html[data-coords=off] .co{display:none}
 .bkp h4{margin:14px 0 4px;font:700 16px var(--serif)}
 .area{width:100%;min-height:72px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);padding:10px;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;resize:vertical;word-break:break-all}
 .filebtn{cursor:pointer}
+.rv h4{margin:18px 0 4px;font:700 17px var(--serif)}
+.rv p{margin:6px 0;line-height:1.55;font-size:15px}
+.rv .rvlead{font-size:16px}
+.rv .rvm{margin:14px 0 4px;padding-top:12px;border-top:1px solid var(--line)}
+.rv .board.dia{--bs:min(300px,calc(100vw - 72px))}
+.rvg{width:100%;height:84px;display:block;margin-top:6px}
+.rvl{fill:none;stroke:var(--ink);stroke-width:2;stroke-linejoin:round}
+.rvz{stroke:var(--line);stroke-width:1}
+.rvd{fill:var(--bad)}
 @media (prefers-reduced-motion: reduce){.pc.fresh,.pc.slide,.sheet{animation:none}.pc.capghost{display:none}}
 </style>
 </head>
@@ -3897,7 +3906,7 @@ function diaBoard(d){
     if(p){var lo=p.toLowerCase();h+='<i class="pc '+(p===lo?"b":"w")+'">'+pieceInner(lo)+"</i>"}
     h+="</div>";
   }
-  (d.arrows||[]).forEach(function(a){h+=arrowSVG({from:a[0],to:a[1]},flip)});
+  (d.arrows||[]).forEach(function(a){h+=arrowSVG({from:a[0],to:a[1],col:a[2]},flip)});
   return h+"</div>"+(d.cap?'<p class="dcap">'+esc(d.cap)+"</p>":"");
 }
 function lessonHTML(l){
@@ -3947,7 +3956,10 @@ function pzNext(p){
 function startPuzzle(id){
   var p=PUZ.filter(function(x){return x.id===id})[0];
   if(!p)return;
-  PZ={kind:"puzzle",p:p,chess:new Chess(p.fen),orient:p.side,side:p.side,last:null,selected:null,targets:[],hint:null,wrong:null,done:false,locked:false,tries:0,assisted:false,msg:"",showHint:false,fresh:null,noSlide:false,tok:++tokCount};
+  beginPuzzle(p,null);
+}
+function beginPuzzle(p,back){
+  PZ={back:back||null,kind:"puzzle",p:p,chess:new Chess(p.fen),orient:p.side,side:p.side,last:null,selected:null,targets:[],hint:null,wrong:null,done:false,locked:false,tries:0,assisted:false,msg:"",showHint:false,fresh:null,noSlide:false,tok:++tokCount};
   S.view="puzzle";S.look=false;render();
 }
 function puzzleMove(from,to){
@@ -3959,7 +3971,7 @@ function puzzleMove(from,to){
   if(z.p.ok.indexOf(uci)>-1){
     z.chess.move({from:from,to:to,promotion:mvs[0].promotion});
     z.last=[from,to];z.fresh=to;z.done=true;z.hint=null;z.msg="";z.wrong=null;
-    if(!z.assisted){P.puz=P.puz||{};P.puz[z.p.id]=1;save()}
+    if(!z.assisted&&z.p.cat!=="review"){P.puz=P.puz||{};P.puz[z.p.id]=1;save()}
     render();return;
   }
   z.tries++;z.wrong=to;
@@ -3970,6 +3982,9 @@ function puzzleMove(from,to){
 }
 function puzzleStatus(){
   var z=PZ,p=z.p;
+  if(z.done&&p.cat==="review"){
+    return '<div class="result '+(z.assisted?"":"good")+'"><b>'+(z.assisted?"Here is the answer":"Correct")+"</b><p>"+esc(p.explain)+'</p><div class="row grow"><button class="btn pri" data-act="pzExit">Back to my game</button><button class="btn sec" data-act="rvTry" data-k="'+p.rvK+'" data-i="'+p.rvI+'">Try again</button></div></div>';
+  }
   if(z.done){
     var nx=pzNext(p);
     return '<div class="result '+(z.assisted?"":"good")+'"><b>'+(z.assisted?"Here is the answer":"Correct")+"</b><p>"+esc(p.explain)+'</p><div class="row grow">'
@@ -4055,7 +4070,8 @@ function arrowSVG(a,flip){
   var dx=p2[0]-p1[0],dy=p2[1]-p1[1],len=Math.sqrt(dx*dx+dy*dy)||1,ux=dx/len,uy=dy/len;
   var sx=p1[0]+ux*.22,sy=p1[1]+uy*.22,ex=p2[0]-ux*.18,ey=p2[1]-uy*.18;
   var bx=ex-ux*.34,by=ey-uy*.34,nx=-uy*.24,ny=ux*.24;
-  return '<svg class="arrows" viewBox="0 0 8 8"><g style="fill:var(--hlArrow);stroke:var(--hlArrow)">'
+  var col=a.col==="bad"?"rgba(214,60,45,.92)":a.col==="good"?"rgba(40,160,90,.94)":"var(--hlArrow)";
+  return '<svg class="arrows" viewBox="0 0 8 8"><g style="fill:'+col+';stroke:'+col+'">'
     +'<line x1="'+sx+'" y1="'+sy+'" x2="'+bx+'" y2="'+by+'" stroke-width=".16" stroke-linecap="round"/>'
     +'<polygon stroke-width="0" points="'+ex+","+ey+" "+(bx+nx)+","+(by+ny)+" "+(bx-nx)+","+(by-ny)+'"/></g></svg>';
 }
@@ -4705,7 +4721,7 @@ function gamePlay(from,to,promo){
   var s=SES,m=s.chess.move({from:from,to:to,promotion:promo||"q"});
   if(!m)return;
   s.gm.push(m.san);s.last=[from,to];s.fresh=to;s.hint=null;
-  if(checkOver()){render();return}
+  if(checkOver()){render();startReview("session");return}
   render();engineTurn();
 }
 function engineTurn(){
@@ -4722,7 +4738,7 @@ function engineTurn(){
         if(!m){s.locked=false;checkOver();render();return}
         var mm=s.chess.move({from:m.from,to:m.to,promotion:m.promotion});
         s.gm.push(mm.san);s.last=[m.from,m.to];s.fresh=m.to;s.locked=false;
-        checkOver();render();
+        checkOver();render();if(s.done)startReview("session");
       },wait);
     });
   },60);
@@ -4880,7 +4896,7 @@ function fgCheckOver(){
   return s.done;
 }
 function fgAfter(){
-  if(fgCheckOver()){render();return}
+  if(fgCheckOver()){render();startReview("free");return}
   render();freeTurn();
 }
 function freeTurn(){
@@ -4984,7 +5000,7 @@ function fgCoachHTML(){
 function fgStatusHTML(){
   var s=FG,h="";
   if(s.done){
-    return '<div class="result '+(/You win/.test(s.result)?"good":"")+'"><b>'+esc(s.result||"Game over")+'</b><div class="row grow" style="margin-top:10px"><button class="btn pri" data-act="fgStart">New game</button><button class="btn sec" data-act="fgExit">Close</button></div></div>'+fgReportHTML();
+    return '<div class="result '+(/You win/.test(s.result)?"good":"")+'"><b>'+esc(s.result||"Game over")+'</b><div class="row grow" style="margin-top:10px"><button class="btn pri" data-act="fgStart">New game</button><button class="btn sec" data-act="fgExit">Close</button></div></div>'+reviewHTML(s,"free")+fgReportHTML();
   }
   if(s.locked)return '<p class="msg muted">'+(s.inBook&&!s.bookOff?"The bot is choosing its opening…":"The bot is thinking…")+"</p>";
   h+='<p class="msg">Your move.</p>';
@@ -5000,6 +5016,182 @@ function viewFree(){
   var ctl=s.done?"":'<button class="btn sm sec" data-act="atkOpen" data-k="free">Attack tips</button><button class="btn sm sec" data-act="coachToggle">Coach: '+(P.settings.coach===false?"Off":"On")+'</button><button class="btn sm sec" data-act="fgEnd">End game</button>'+seg("engine",[["1","Easy"],["2","Medium"],["3","Hard"]],P.settings.engine);
   return '<main class="sesmain"><div class="sbar"><button class="ic" data-act="fgExit" aria-label="Close">'+IC.close+'</button><div class="stitle"><h2 class="oname">'+(bn?esc(bn.op.name):(s.moves.length?"Out of book":"Free game"))+'</h2><span class="small muted">You play '+sideName(s.side)+(bn?", ECO "+bn.op.eco:"")+'</span></div><button class="ic" data-act="lookOpen" aria-label="Appearance">'+IC.palette+"</button></div>"
     +'<div class="rib" id="rib">'+fgRibbon()+'</div><div id="board" class="board"></div><div class="stat" aria-live="polite">'+fgStatusHTML()+'</div><div class="row">'+ctl+"</div></main>";
+}
+/* ---------- game review: what to improve and the general game plan ---------- */
+var RV_MS=140,RV_V=[0,1,3,3,5,9];
+function rvClamp(s){return s>=29000?1500:s<=-29000?-1500:Math.max(-1000,Math.min(1000,s))}
+function rvWord(cp){
+  var a=Math.abs(cp);
+  if(a<50)return "about equal";
+  return (a<150?"slightly":a<300?"clearly":"decisively")+(cp>0?" better for you":" better for your opponent");
+}
+function rvFmt(cp){
+  if(cp>=29000)return "mate for you";if(cp<=-29000)return "mate against you";
+  var v=Math.round(cp/10)/10;return (v>=0?"+":"")+v.toFixed(1);
+}
+function rvSrc(kind){return kind==="free"?FG:SES}
+function rvMoves(kind){var s=rvSrc(kind);return kind==="free"?s.moves.slice():s.o.moves.concat(s.gm||[])}
+function rvCollect(moves){
+  var c=new Chess(),pos=[],i;
+  for(i=0;i<moves.length;i++){
+    var fen=c.fen(),mv=bookVerbose(c,moves[i]);
+    if(!mv)break;
+    var turn=c.turn();
+    c.move({from:mv.from,to:mv.to,promotion:mv.promotion});
+    pos.push({i:i,fenBefore:fen,san:mv.san,from:mv.from,to:mv.to,promo:mv.promotion||"",turn:turn,fenAfter:c.fen(),inBook:TREE.has(moves.slice(0,i+1).join(" "))});
+  }
+  return pos;
+}
+function rvProg(r){var el=$("#rvProg");if(el)el.textContent="Checking your moves: "+r.done+" of "+r.total}
+function startReview(kind){
+  var src=rvSrc(kind);
+  if(!src||src.review)return;
+  var moves=rvMoves(kind),side=src.side,pos=rvCollect(moves);
+  var jobs=pos.filter(function(p){return p.turn===side&&!p.inBook}).slice(0,36);
+  var r={state:"running",kind:kind,done:0,total:jobs.length,items:[],tok:++tokCount,pos:pos,moves:moves,side:side};
+  src.review=r;
+  if(jobs.length<3){rvFinish(src,r);return}
+  var k=0;
+  render();
+  function next(){
+    if(src.review!==r)return;
+    if(k>=jobs.length){rvFinish(src,r);return}
+    var j=jobs[k++];
+    engineCall("analyze",j.fenBefore,RV_MS,null,function(best){
+      if(src.review!==r)return;
+      if(!best){r.done++;rvProg(r);next();return}
+      var it={i:j.i,san:j.san,from:j.from,to:j.to,promo:j.promo,fenBefore:j.fenBefore,fenAfter:j.fenAfter,best:best.move,sb:best.score,sa:best.score,loss:0};
+      var same=best.move.from===j.from&&best.move.to===j.to&&(!best.move.promo||best.move.promo===j.promo);
+      var fin=function(){
+        it.loss=Math.max(0,rvClamp(it.sb)-rvClamp(it.sa));
+        r.items.push(it);r.done++;rvProg(r);setTimeout(next,0);
+      };
+      if(same){fin();return}
+      var after=new Chess(j.fenAfter);
+      if(!after.moves().length){it.sa=after.in_checkmate()?29999:0;fin();return}
+      engineCall("analyze",j.fenAfter,RV_MS,null,function(res){
+        if(src.review!==r)return;
+        it.sa=res?-res.score:0;fin();
+      });
+    });
+  }
+  next();
+}
+function rvReason(it,c0,bv){
+  var me=c0.turn()==="w"?0:1,flags={hung:false,missed:false,mate:false},parts=[];
+  if(it.sb>=29000){flags.missed=true;return {text:"There was a forced mate here.",flags:flags}}
+  if(it.sa<=-29000){flags.mate=true;return {text:"This move allowed a forced mate against you.",flags:flags}}
+  var sc=EN.scan(it.fenBefore),caps=me===0?sc.capsW:sc.capsB;
+  var cap=bv?caps.filter(function(x){return x.from===bv.from&&x.to===bv.to})[0]:null;
+  var s2=EN.scan(it.fenAfter),mine=(me===0?s2.w:s2.b).hang.slice().sort(function(a,b){return RV_V[b.t]-RV_V[a.t]}),hung=mine[0];
+  if(hung&&RV_V[hung.t]>=3){flags.hung=true;parts.push("It left your "+PNAME[hung.t]+" on "+hung.sq+(hung.defended?" attacked by a cheaper piece.":" undefended and attacked."))}
+  if(cap){flags.missed=true;parts.push("The better move wins a "+PNAME[cap.victim]+(cap.defended?" (a favourable trade).":" that nothing defends."))}
+  if(!parts.length)parts.push("The better move keeps a stronger position: about "+rvFmt(it.sb)+" for you, against "+rvFmt(it.sa)+" after yours.");
+  return {text:parts.join(" "),flags:flags};
+}
+function rvMoment(it){
+  var c0=new Chess(it.fenBefore),bv=c0.moves({verbose:true}).filter(function(m){return m.from===it.best.from&&m.to===it.best.to&&(!it.best.promo||m.promotion===it.best.promo)})[0];
+  var why=rvReason(it,c0,bv);
+  return {i:it.i,label:plyLabel(it.i,it.san),san:it.san,from:it.from,to:it.to,bf:it.best.from,bt:it.best.to,bestSan:bv?bv.san:"?",bestUci:it.best.from+it.best.to+(it.best.promo||""),fenBefore:it.fenBefore,reason:why.text,flags:why.flags,loss:it.eff,turn:it.i%2===0?"w":"b"};
+}
+function rvPlan(src,r){
+  var side=r.side,moves=r.moves,bn=bookName(moves),op=bn?bn.op:null,plan={};
+  var text=ATKGEN,tips="";
+  if(op){var n=atkNotes(op),tn=theoryNotes(op);text=side==="w"?n.w:n.b;tips=tn.fam&&tn.fam[2]?tn.fam[2]:""}
+  plan.opening={name:op?op.name:null,text:text,tips:tips};
+  plan.openEval=r.items.length?rvWord(rvClamp(r.items[0].sb)):null;
+  var p=r.pos.filter(function(x){return x.turn===side&&!x.inBook})[0]||r.pos.filter(function(x){return x.turn===side&&x.i>=8})[0],mid=null;
+  if(p){try{var h=coachHint(new Chess(p.fenBefore),"");mid={title:h.title,text:h.text}}catch(e){mid=null}}
+  plan.middle=mid||{title:"Build up",text:"Improve your worst-placed piece, control the centre and wait for a weakness. Avoid weakening your own king."};
+  var fc=new Chess();
+  moves.forEach(function(m){var mv=bookVerbose(fc,m);if(mv)fc.move({from:mv.from,to:mv.to,promotion:mv.promotion})});
+  var sc=EN.scan(fc.fen()),mi=side==="w"?0:1,diff=sc.mat[mi]-sc.mat[mi^1];
+  plan.endDiff=diff;
+  plan.end=diff>=3?["You are ahead, so trade pieces (especially queens) and avoid risks.","Bring your king toward the centre once queens are off.","Create a passed pawn and escort it with your rooks."]
+    :diff<=-3?["You are behind, so keep your pieces active and avoid simplifying.","Look for counterplay against the enemy king, or set traps.","In rook endings keep the rook active. Passive defence usually loses."]
+    :["Activate your king in the endgame. It becomes a strong piece.","Put rooks behind passed pawns and on open files.","Count the moves in pawn races, and avoid creating weak pawns."];
+  return plan;
+}
+function rvNext(src,r){
+  var bullets=[],ls={},hung=0,missed=0,mate=0;
+  (r.moments||[]).forEach(function(m){if(m.flags.hung)hung++;if(m.flags.missed)missed++;if(m.flags.mate)mate++});
+  if(hung){bullets.push("Do a blunder check before every move: after this move, what can they take?");ls.w1=1}
+  if(missed){bullets.push("Look for checks and captures first. You missed a winning capture or mate, so count what is loose.");ls.w2=1}
+  if(mate){bullets.push("Keep your king safe: castle early, keep the pawns in front of it, and check for mating threats on every move.");ls.d3=1}
+  if(r.kind==="free"&&src.dev&&src.dev.who==="you")bullets.push("You left the book on move "+Math.ceil(src.dev.ply/2)+". Learn more of the main line so you reach the middlegame with a better position.");
+  if(r.stats&&r.stats.n>=3&&r.stats.acpl<=50&&!bullets.length)bullets.push("A clean game. Try a stronger bot level or a sharper opening.");
+  if(bullets.length<4)bullets.push("Develop every piece, castle, and fight for the centre in the first ten moves.");
+  if(bullets.length<4){bullets.push("Before you attack, count attackers and defenders around the enemy king.");ls.a1=1}
+  return {bullets:bullets.slice(0,5),lessons:Object.keys(ls)};
+}
+function rvFinish(src,r){
+  var items=r.items,n=items.length,sum=0;
+  r.stats={n:n,acpl:0,blunders:0,mistakes:0,inacc:0};
+  if(n<3)r.state="short";
+  else{
+    items.forEach(function(it){
+      var a=rvClamp(it.sb),b=rvClamp(it.sa),decided=(a>=900&&b>=900)||(a<=-900&&b<=-900);
+      it.eff=decided?0:it.loss;
+      sum+=Math.min(it.eff,500);
+      if(it.eff>=300)r.stats.blunders++;else if(it.eff>=150)r.stats.mistakes++;else if(it.eff>=70)r.stats.inacc++;
+    });
+    r.stats.acpl=Math.round(sum/n);
+    var ms=items.filter(function(it){return it.eff>=150}).sort(function(a,b){return b.eff-a.eff}).slice(0,5);
+    if(!ms.length)ms=items.filter(function(it){return it.eff>=70}).sort(function(a,b){return b.eff-a.eff}).slice(0,3);
+    r.moments=ms.map(rvMoment).sort(function(a,b){return a.i-b.i});
+    r.state="ready";
+  }
+  try{r.plan=rvPlan(src,r)}catch(e){r.plan=null}
+  r.next=rvNext(src,r);
+  render();
+}
+function rvGraph(items,moments){
+  var n=items.length;
+  if(n<2)return "";
+  var W=300,H=84,mid=H/2,sx=W/(n-1),hot={};
+  moments.forEach(function(m){hot[m.i]=1});
+  var xy=items.map(function(it,k){var v=Math.max(-800,Math.min(800,rvClamp(it.sa)));return [k*sx,mid-v/800*(H/2-6),it.i]});
+  var line=xy.map(function(p,k){return (k?"L":"M")+p[0].toFixed(1)+" "+p[1].toFixed(1)}).join(" ");
+  var dots=xy.filter(function(p){return hot[p[2]]}).map(function(p){return '<circle class="rvd" cx="'+p[0].toFixed(1)+'" cy="'+p[1].toFixed(1)+'" r="4"/>'}).join("");
+  return '<svg class="rvg" viewBox="0 0 300 84" role="img" aria-label="How your position changed during the game"><line x1="0" y1="42" x2="300" y2="42" class="rvz"/><path d="'+line+'" class="rvl"/>'+dots+'</svg><p class="small muted">Your position after each of your moves. Above the line is better for you, and red dots are the costly moments.</p>';
+}
+var RV_LESSONS={w1:"The scan: checks, captures, threats",w2:"Loose pieces and counting",d3:"King safety basics",a1:"Before you attack"};
+function reviewHTML(src,kind){
+  var r=src.review;
+  if(!r)return "";
+  if(r.state==="running")return '<div class="coach rv"><div class="ctop"><b>Reviewing your game…</b><span class="ctag">Review</span></div><p class="small muted" id="rvProg">Checking your moves: '+r.done+" of "+r.total+"</p></div>";
+  var h='<div class="coach rv"><div class="ctop"><b>Game review</b><span class="ctag">Review</span></div>';
+  if(r.state==="short")h+="<p>This game was too short for a move-by-move check. Play a few more moves past the opening next time to get a full review.</p>";
+  else{
+    var st=r.stats,lab=st.acpl<=25?"Excellent":st.acpl<=50?"Good":st.acpl<=90?"Decent":"Needs work";
+    h+='<p class="rvlead"><b>'+lab+".</b> Your moves lost about "+(Math.round(st.acpl/10)/10).toFixed(1)+" pawns each on average. "
+      +(st.blunders+st.mistakes+st.inacc===0?"The engine found no real mistakes.":st.blunders+" blunder"+(st.blunders===1?"":"s")+", "+st.mistakes+" mistake"+(st.mistakes===1?"":"s")+" and "+st.inacc+" inaccurac"+(st.inacc===1?"y":"ies")+".")+"</p>";
+    if(r.plan&&r.plan.openEval)h+='<p class="small muted">When you left the book, the engine rated the position as '+esc(r.plan.openEval)+".</p>";
+    h+=rvGraph(r.items,r.moments||[]);
+    h+="<h4>What to improve</h4>";
+    if(!(r.moments||[]).length)h+="<p>Nothing stands out. Your moves stayed close to the engine’s choices.</p>";
+    (r.moments||[]).forEach(function(m,k){
+      h+='<div class="rvm"><p><b>Move '+(Math.floor(m.i/2)+1)+"</b>: you played <b>"+esc(m.san)+"</b>. "+esc(m.reason)+" The best move was <b>"+esc(m.bestSan)+"</b>. Yours cost about "+(Math.round(m.loss/10)/10).toFixed(1)+(Math.round(m.loss/10)/10===1?" pawn":" pawns")+" of value.</p>"
+        +diaBoard({fen:m.fenBefore,orient:m.turn,arrows:[[m.from,m.to,"bad"],[m.bf,m.bt,"good"]],cap:"Red is your move. Green is the better move."})
+        +'<div class="row"><button class="btn sm sec" data-act="rvTry" data-k="'+kind+'" data-i="'+k+'">Try it again</button></div></div>';
+    });
+  }
+  if(r.plan){
+    var p=r.plan;
+    h+="<h4>Your game plan</h4><p><b>Opening"+(p.opening.name?": "+esc(p.opening.name):"")+".</b> "+esc(p.opening.text)+(p.opening.tips?" "+esc(p.opening.tips):"")+"</p>"
+      +"<p><b>Middlegame: "+esc(p.middle.title)+".</b> "+esc(p.middle.text)+"</p>"
+      +'<p><b>Endgame.</b></p><ul class="ll">'+p.end.map(function(x){return "<li>"+esc(x)+"</li>"}).join("")+"</ul>";
+  }
+  if(r.next){
+    h+='<h4>For next time</h4><ul class="ll">'+r.next.bullets.map(function(x){return "<li>"+esc(x)+"</li>"}).join("")+"</ul>";
+    if(r.next.lessons.length)h+='<div class="row">'+r.next.lessons.map(function(id){return '<button class="btn sm ghost" data-act="lsOpen" data-id="'+id+'">'+esc(RV_LESSONS[id])+"</button>"}).join("")+"</div>";
+  }
+  return h+"</div>";
+}
+function rvTry(kind,i){
+  var src=rvSrc(kind),m=src&&src.review&&src.review.moments&&src.review.moments[i];
+  if(!m)return;
+  beginPuzzle({id:"rv"+i,cat:"review",title:"Your move "+m.label,theme:"From your game",fen:m.fenBefore,side:m.turn,hint:"Look for checks, captures and threats, and check that nothing of yours is left undefended.",explain:m.reason+" The best move was "+m.bestSan+".",ok:[m.bestUci],rvK:kind,rvI:i},kind);
 }
 function sesRibbon(){
   var s=SES,m=s.o.moves.concat(s.gm||[]),L=s.o.moves.length;
@@ -5020,7 +5212,7 @@ function statusHTML(){
     h+=s.mode==="learn"
       ?'<div class="row grow"><button class="btn pri" data-act="sesDrill">Drill it now</button><button class="btn sec" data-act="sesNext">Another</button></div>'
       :'<div class="row grow"><button class="btn pri" data-act="sesNext">Next</button><button class="btn sec" data-act="sesAgain">Again</button></div>';
-    return h+"</div>";
+    return h+"</div>"+(s.game?reviewHTML(s,"session"):"");
   }
   if(s.book){
     var bnm=bookName(s.bpath),bk=bookKids(),why="";
@@ -5127,12 +5319,15 @@ document.addEventListener("click",function(e){
     case "lsBack":S.lesson=null;render();break;
     case "stPractice":S.stTab="practice";S.lesson=null;render();var pm2=$("main");if(pm2)pm2.scrollTop=0;break;
     case "pzOpen":startPuzzle(a.getAttribute("data-id"));break;
-    case "pzExit":PZ=null;S.view="strategy";S.stTab="practice";render();break;
+    case "pzExit":
+      if(PZ&&PZ.back){var bkv=PZ.back;PZ=null;S.view=bkv==="free"?"free":"session";render();break}
+      PZ=null;S.view="strategy";S.stTab="practice";render();break;
+    case "rvTry":rvTry(a.getAttribute("data-k"),+a.getAttribute("data-i"));break;
     case "pzHint":if(PZ&&!PZ.done){PZ.showHint=true;PZ.assisted=true;render()}break;
     case "pzShow":pzShowAnswer();break;
     case "fgStart":startFree();break;
-    case "fgExit":if(FG){FG.tok=++tokCount}FG=null;S.view="train";render();break;
-    case "fgEnd":if(FG&&!FG.done){FG.done=true;FG.locked=false;FG.hint=null;FG.tok=++tokCount;FG.result="You ended the game.";render()}break;
+    case "fgExit":if(FG){FG.tok=++tokCount;FG.review=null}FG=null;S.view="train";render();break;
+    case "fgEnd":if(FG&&!FG.done){FG.done=true;FG.locked=false;FG.hint=null;FG.tok=++tokCount;FG.result="You ended the game.";render();startReview("free")}break;
     case "fgIdea":if(FG&&!FG.locked&&!FG.done){FG.hint={from:a.getAttribute("data-from"),to:a.getAttribute("data-to")};drawBoard()}break;
     case "noticeOk":P.noticeSeen=true;save();render();break;
     case "bkToggle":S.backup=!S.backup;S.bkMsg="";render();break;
@@ -5178,8 +5373,8 @@ document.addEventListener("click",function(e){
     case "resetAsk":S.confirmReset=true;render();break;
     case "resetNo":S.confirmReset=false;render();break;
     case "resetYes":P.prog={};P.recent=[];P.streak=0;P.last=0;P.td={day:0,n:0};S.next=null;S.confirmReset=false;save();render();break;
-    case "endgame":if(SES){SES.done=true;SES.locked=false;SES.tok=++tokCount;render()}break;
-    case "sesExit":SES=null;S.view="train";S.next=null;render();break;
+    case "endgame":if(SES){SES.done=true;SES.locked=false;SES.tok=++tokCount;render();startReview("session")}break;
+    case "sesExit":if(SES)SES.review=null;SES=null;S.view="train";S.next=null;render();break;
     case "sesAgain":startSession(SES.id,SES.mode,SES.side,true);break;
     case "sesBegin":if(SES&&SES.brief){SES.brief=false;advance()}break;
     case "sesDrill":startSession(SES.id,"drill",SES.side);break;
